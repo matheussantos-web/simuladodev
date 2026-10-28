@@ -5,12 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Simulado DEV SENAI</title>
-    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        tailwind.config = {
-            darkMode: 'class'
-        }
+        tailwind.config = { darkMode: 'class' }
     </script>
     <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -30,10 +27,15 @@
                 </span>
             </div>
 
-            <!-- Botão Alternar Dark Mode -->
-            <button @click="alternarModoEscuro" class="p-2 rounded-lg bg-indigo-700 dark:bg-indigo-800 hover:bg-indigo-800 text-xs transition border border-indigo-500">
-                {{ modoEscuro ? '☀️ Claro' : '🌙 Escuro' }}
-            </button>
+            <div class="flex items-center gap-2">
+                <button v-if="modoConvidado" @click="sairDoConvidado"
+                    class="p-2 rounded-lg bg-indigo-700 dark:bg-indigo-800 hover:bg-indigo-800 text-xs transition border border-indigo-500">
+                    Fazer login
+                </button>
+                <button @click="alternarModoEscuro" class="p-2 rounded-lg bg-indigo-700 dark:bg-indigo-800 hover:bg-indigo-800 text-xs transition border border-indigo-500">
+                    {{ modoEscuro ? '☀️ Claro' : '🌙 Escuro' }}
+                </button>
+            </div>
         </header>
 
         <main class="p-6">
@@ -75,6 +77,13 @@
                         class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl transition shadow-md">
                         {{ validandoSenha ? 'Validando senha...' : 'Entrar' }}
                     </button>
+                    <button type="button" @click="entrarComoConvidado" :disabled="validandoSenha"
+                        class="w-full border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 font-semibold py-3 px-6 rounded-xl transition">
+                        Entrar como convidado
+                    </button>
+                    <p class="text-xs text-center text-slate-500 dark:text-slate-400">
+                        Convidados não ganham moedas nem entram no ranking.
+                    </p>
                     <button v-if="erroCarregamentoUsuarios" type="button" @click="buscarUsuarios"
                         :disabled="carregandoUsuarios"
                         class="w-full border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 font-semibold py-3 px-6 rounded-xl transition">
@@ -253,7 +262,8 @@
                         </div>
                     </div>
 
-                    <div class="mx-auto max-w-sm rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4">
+                    <!-- Card moedas: só para usuário logado -->
+                    <div v-if="!modoConvidado" class="mx-auto max-w-sm rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4">
                         <p class="font-bold text-amber-800 dark:text-amber-300">+{{ pontosQuiz }} moedas</p>
                         <p v-if="respostasRapidas > 0" class="mt-1 text-sm text-amber-700 dark:text-amber-400">
                             {{ respostasRapidas }} acerto(s) rápido(s) ficaram sem moedas. O modo tartaruga não mexe no seu saldo antigo.
@@ -266,10 +276,18 @@
                             Saldo atualizado: {{ saldoMoedas }} moedas
                         </p>
                     </div>
+
+                    <!-- Aviso modo convidado -->
+                    <div v-else class="mx-auto max-w-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/50 p-4 text-sm text-slate-600 dark:text-slate-300">
+                        Modo convidado: moedas e ranking não são salvos.
+                        <button @click="sairDoConvidado" class="block mt-2 w-full text-center text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+                            Fazer login para pontuar →
+                        </button>
+                    </div>
                 </div>
 
-                <!-- Ranking -->
-                <section class="border-t border-slate-200 dark:border-slate-700 pt-6 space-y-4">
+                <!-- Ranking: só para usuário logado -->
+                <section v-if="!modoConvidado" class="border-t border-slate-200 dark:border-slate-700 pt-6 space-y-4">
                     <div>
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white">Ranking do simulado</h3>
                         <p class="text-sm text-slate-500 dark:text-slate-400">
@@ -392,6 +410,7 @@
                 const usuarioSelecionado = ref('');
                 const senha = ref('');
                 const autenticado = ref(false);
+                const modoConvidado = ref(false);
                 const carregandoUsuarios = ref(false);
                 const validandoSenha = ref(false);
                 const erroLogin = ref('');
@@ -416,8 +435,7 @@
 
                 const obterTempoMinimoRespostaMs = () => {
                     const textoQuestao = questaoAtual.value?.enunciado?.trim() || '';
-                    const tempoEstimado = TEMPO_MINIMO_RESPOSTA_MS
-                        + textoQuestao.length * TEMPO_POR_CARACTERE_MS;
+                    const tempoEstimado = TEMPO_MINIMO_RESPOSTA_MS + textoQuestao.length * TEMPO_POR_CARACTERE_MS;
                     return Math.min(TEMPO_MAXIMO_RESPOSTA_MS, tempoEstimado);
                 };
 
@@ -462,12 +480,7 @@
 
                 const alternarModoEscuro = () => {
                     modoEscuro.value = !modoEscuro.value;
-                    const htmlElement = document.documentElement;
-                    if (modoEscuro.value) {
-                        htmlElement.classList.add('dark');
-                    } else {
-                        htmlElement.classList.remove('dark');
-                    }
+                    document.documentElement.classList.toggle('dark', modoEscuro.value);
                 };
 
                 const embaralharArray = (array) => {
@@ -494,26 +507,19 @@
                 const buscarQuestoes = async () => {
                     carregando.value = true;
                     erro.value = null;
-
                     try {
-                        const { data, error } = await supabaseClient
-                            .from('questoes')
-                            .select('*');
-
+                        const { data, error } = await supabaseClient.from('questoes').select('*');
                         if (error) throw error;
-
                         if (!data || data.length === 0) {
                             bancoQuestoes.value = [];
                             erro.value = 'O banco de dados não retornou nenhuma questão.';
                             return;
                         }
-
                         bancoQuestoes.value = data;
-                        const quantidadesValidas = opcoesQuantidade.filter(quantidade => quantidade <= data.length);
+                        const quantidadesValidas = opcoesQuantidade.filter(q => q <= data.length);
                         if (quantidadeSelecionada.value > data.length) {
                             quantidadeSelecionada.value = quantidadesValidas.at(-1) || data.length;
                         }
-
                     } catch (err) {
                         erro.value = 'Erro ao carregar questões: ' + err.message;
                     } finally {
@@ -525,30 +531,16 @@
                     carregandoUsuarios.value = true;
                     erroLogin.value = '';
                     erroCarregamentoUsuarios.value = false;
-
                     try {
                         const response = await fetch(API_CARTEIRA_URL);
-                        if (!response.ok) {
-                            throw new Error(`A API respondeu com status ${response.status}.`);
-                        }
-
+                        if (!response.ok) throw new Error(`A API respondeu com status ${response.status}.`);
                         const resultado = await response.json();
                         const listaUsuarios = resultado?.value?.usuarios;
-                        if (!Array.isArray(listaUsuarios)) {
-                            throw new Error('A resposta da API não contém a lista de usuários esperada.');
-                        }
-
+                        if (!Array.isArray(listaUsuarios)) throw new Error('A resposta da API não contém a lista de usuários esperada.');
                         usuarios.value = listaUsuarios
-                            .filter(usuario =>
-                                Number.isInteger(Number(usuario.id))
-                                && typeof usuario.nome === 'string'
-                                && typeof usuario.senha === 'string'
-                                && Number.isFinite(Number(usuario.coins))
-                            )
-                            .map(usuario => ({ ...usuario, id: Number(usuario.id) }));
-                        if (usuarios.value.length === 0) {
-                            throw new Error('A API não retornou usuários válidos.');
-                        }
+                            .filter(u => Number.isInteger(Number(u.id)) && typeof u.nome === 'string' && typeof u.senha === 'string' && Number.isFinite(Number(u.coins)))
+                            .map(u => ({ ...u, id: Number(u.id) }));
+                        if (usuarios.value.length === 0) throw new Error('A API não retornou usuários válidos.');
                     } catch (err) {
                         usuarios.value = [];
                         erroCarregamentoUsuarios.value = true;
@@ -561,33 +553,20 @@
                 const entrar = async () => {
                     erroLogin.value = '';
                     const usuario = usuarios.value.find(item => Number(item.id) === Number(usuarioSelecionado.value));
-                    if (!usuario) {
-                        erroLogin.value = 'Usuário ou senha incorretos.';
-                        return;
-                    }
-
+                    if (!usuario) { erroLogin.value = 'Usuário ou senha incorretos.'; return; }
                     if (!window.dcodeIO?.bcrypt) {
                         erroLogin.value = 'Não foi possível carregar o serviço de validação da senha. Atualize a página e tente novamente.';
                         return;
                     }
-
                     validandoSenha.value = true;
                     try {
                         const senhaCorreta = await new Promise((resolve, reject) => {
                             window.dcodeIO.bcrypt.compare(senha.value, usuario.senha, (err, corresponde) => {
-                                if (err) {
-                                    reject(err);
-                                    return;
-                                }
+                                if (err) { reject(err); return; }
                                 resolve(corresponde);
                             });
                         });
-
-                        if (!senhaCorreta) {
-                            erroLogin.value = 'Usuário ou senha incorretos.';
-                            return;
-                        }
-
+                        if (!senhaCorreta) { erroLogin.value = 'Usuário ou senha incorretos.'; return; }
                         autenticado.value = true;
                         senha.value = '';
                     } catch (err) {
@@ -596,6 +575,38 @@
                     } finally {
                         validandoSenha.value = false;
                     }
+                };
+
+                const entrarComoConvidado = () => {
+                    erroLogin.value = '';
+                    senha.value = '';
+                    usuarioSelecionado.value = '';
+                    modoConvidado.value = true;
+                    autenticado.value = true;
+                };
+
+                const sairDoConvidado = () => {
+                    pararLeitura();
+                    limparTemporizadorTartaruga();
+                    modoConvidado.value = false;
+                    autenticado.value = false;
+                    usuarioSelecionado.value = '';
+                    senha.value = '';
+                    erroLogin.value = '';
+                    questoes.value = [];
+                    indiceAtual.value = 0;
+                    respostaSelecionada.value = null;
+                    respondido.value = false;
+                    pontuacao.value = 0;
+                    pontosComMoedas.value = 0;
+                    respostasRapidas.value = 0;
+                    respostaRapidaAtual.value = false;
+                    respostasRapidasSeguidas = 0;
+                    modoTartarugaRestante.value = 0;
+                    finalizado.value = false;
+                    mapaAberto.value = false;
+                    resumoRespostas.value = [];
+                    ranking.value = [];
                 };
 
                 const iniciarSimulado = () => {
@@ -626,38 +637,21 @@
                     const moedasGanhar = pontosComMoedas.value * 5;
                     salvandoPontuacao.value = true;
                     erroPontuacao.value = '';
-
                     try {
                         const respostaAtual = await fetch(API_CARTEIRA_URL);
-                        if (!respostaAtual.ok) {
-                            throw new Error(`A API respondeu com status ${respostaAtual.status} ao consultar o saldo.`);
-                        }
-
+                        if (!respostaAtual.ok) throw new Error(`A API respondeu com status ${respostaAtual.status} ao consultar o saldo.`);
                         const dadosAtuais = await respostaAtual.json();
                         const listaUsuarios = dadosAtuais?.value?.usuarios;
-                        if (!Array.isArray(listaUsuarios)) {
-                            throw new Error('A API não retornou a lista de usuários esperada para atualizar o saldo.');
-                        }
-
+                        if (!Array.isArray(listaUsuarios)) throw new Error('A API não retornou a lista de usuários esperada para atualizar o saldo.');
                         const usuario = listaUsuarios.find(item => Number(item.id) === usuarioId);
-                        if (!usuario) {
-                            throw new Error('O usuário não foi encontrado na carteira da API.');
-                        }
-
+                        if (!usuario) throw new Error('O usuário não foi encontrado na carteira da API.');
                         usuario.coins = Number(usuario.coins) + moedasGanhar;
                         const respostaGravacao = await fetch(API_GRAVAR_URL, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                bucket: 'senai',
-                                key: 'coinsnew',
-                                value: { usuarios: listaUsuarios }
-                            })
+                            body: JSON.stringify({ bucket: 'senai', key: 'coinsnew', value: { usuarios: listaUsuarios } })
                         });
-                        if (!respostaGravacao.ok) {
-                            throw new Error(`A API respondeu com status ${respostaGravacao.status} ao gravar o saldo.`);
-                        }
-
+                        if (!respostaGravacao.ok) throw new Error(`A API respondeu com status ${respostaGravacao.status} ao gravar o saldo.`);
                         saldoMoedas.value = usuario.coins;
                     } catch (err) {
                         erroPontuacao.value = err.message;
@@ -667,9 +661,7 @@
                 };
 
                 const ordenarRanking = (resultados) => resultados.sort((a, b) =>
-                    (b.acertos / b.total) - (a.acertos / a.total)
-                    || b.acertos - a.acertos
-                    || new Date(a.data) - new Date(b.data)
+                    (b.acertos / b.total) - (a.acertos / a.total) || b.acertos - a.acertos || new Date(a.data) - new Date(b.data)
                 );
 
                 const registrarResultadoRanking = async () => {
@@ -678,10 +670,7 @@
                     const total = questoes.value.length;
                     const percentual = total ? Math.round((acertos / total) * 100) : 0;
                     const usuario = usuarios.value.find(item => Number(item.id) === usuarioId);
-                    if (!usuario) {
-                        erroRanking.value = 'Não foi possível identificar o usuário deste resultado.';
-                        return;
-                    }
+                    if (!usuario) { erroRanking.value = 'Não foi possível identificar o usuário deste resultado.'; return; }
 
                     salvandoRanking.value = true;
                     erroRanking.value = '';
@@ -693,9 +682,7 @@
                         if (respostaRanking.ok) {
                             const dadosRanking = await respostaRanking.json();
                             const registros = dadosRanking?.value?.resultados;
-                            if (!Array.isArray(registros)) {
-                                throw new Error('A API não retornou a lista de resultados esperada.');
-                            }
+                            if (!Array.isArray(registros)) throw new Error('A API não retornou a lista de resultados esperada.');
                             resultados = registros.map(item => {
                                 if (
                                     !item
@@ -710,7 +697,6 @@
                                 ) {
                                     throw new Error('O ranking contém um resultado inválido; os dados não foram alterados.');
                                 }
-
                                 return {
                                     usuarioId: Number(item.usuarioId),
                                     nome: item.nome,
@@ -725,14 +711,7 @@
                         }
 
                         const resultadoAnterior = resultados.find(item => item.usuarioId === usuarioId);
-                        const resultadoNovo = {
-                            usuarioId,
-                            nome: usuario.nome.trim(),
-                            acertos,
-                            total,
-                            percentual,
-                            data: new Date().toISOString()
-                        };
+                        const resultadoNovo = { usuarioId, nome: usuario.nome.trim(), acertos, total, percentual, data: new Date().toISOString() };
                         const superaAnterior = !resultadoAnterior
                             || resultadoNovo.acertos * resultadoAnterior.total > resultadoAnterior.acertos * resultadoNovo.total
                             || (
@@ -746,15 +725,9 @@
                             const respostaGravacao = await fetch(API_GRAVAR_URL, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    bucket: 'senai',
-                                    key: 'rankingquiz',
-                                    value: { resultados }
-                                })
+                                body: JSON.stringify({ bucket: 'senai', key: 'rankingquiz', value: { resultados } })
                             });
-                            if (!respostaGravacao.ok) {
-                                throw new Error(`A API respondeu com status ${respostaGravacao.status} ao gravar o ranking.`);
-                            }
+                            if (!respostaGravacao.ok) throw new Error(`A API respondeu com status ${respostaGravacao.status} ao gravar o ranking.`);
                         }
 
                         ranking.value = ordenarRanking(resultados);
@@ -773,14 +746,11 @@
                         if (e.key === 'Escape') mapaAberto.value = false;
                         return;
                     }
-
                     if (!finalizado.value) {
                         if (!respondido.value) {
                             if (['1', '2', '3', '4'].includes(e.key)) {
                                 const idx = parseInt(e.key) - 1;
-                                if (alternativasAtuais.value[idx]) {
-                                    selecionarResposta(alternativasAtuais.value[idx].chave);
-                                }
+                                if (alternativasAtuais.value[idx]) selecionarResposta(alternativasAtuais.value[idx].chave);
                             }
                         } else if (e.key === 'Enter' || e.key === ' ') {
                             proximaQuestao();
@@ -808,55 +778,41 @@
                 const explicacaoAtual = computed(() =>
                     questaoAtual.value?.explicacao?.trim() || 'Explicação ainda não cadastrada para esta questão.'
                 );
+
                 const pararLeitura = () => {
                     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
                     falaAtual = null;
                     leituraEmAndamento.value = false;
                 };
+
                 const lerQuestao = () => {
                     if (!questaoAtual.value) return;
-                    if (leituraEmAndamento.value) {
-                        pararLeitura();
-                        return;
-                    }
+                    if (leituraEmAndamento.value) { pararLeitura(); return; }
                     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
                         erroLeitura.value = 'Este navegador não oferece leitura em voz alta.';
                         return;
                     }
-
                     const vozes = window.speechSynthesis.getVoices();
-                    const vozPortugues = vozes.find(voz => voz.lang.toLowerCase() === 'pt-br')
-                        || vozes.find(voz => voz.lang.toLowerCase().startsWith('pt'));
-                    if (!vozPortugues) {
-                        erroLeitura.value = 'Nenhuma voz em português está disponível no navegador.';
-                        return;
-                    }
-
+                    const vozPortugues = vozes.find(v => v.lang.toLowerCase() === 'pt-br') || vozes.find(v => v.lang.toLowerCase().startsWith('pt'));
+                    if (!vozPortugues) { erroLeitura.value = 'Nenhuma voz em português está disponível no navegador.'; return; }
                     erroLeitura.value = '';
                     const partesTexto = [
                         `Questão ${indiceAtual.value + 1}. ${questaoAtual.value.enunciado}`,
-                        ...alternativasAtuais.value.map((alternativa, index) => `Alternativa ${index + 1}: ${alternativa.texto}`)
+                        ...alternativasAtuais.value.map((alt, idx) => `Alternativa ${idx + 1}: ${alt.texto}`)
                     ];
                     if (respondido.value) partesTexto.push(`Explicação: ${explicacaoAtual.value}`);
-
                     falaAtual = new SpeechSynthesisUtterance(partesTexto.join('. '));
                     falaAtual.lang = 'pt-BR';
                     falaAtual.rate = 0.95;
                     falaAtual.pitch = 1.08;
-                    falaAtual.voice = vozes.find(voz => voz.lang.toLowerCase() === 'pt-br' && /google/i.test(voz.name))
-                        || vozPortugues;
-                    falaAtual.onend = () => {
-                        leituraEmAndamento.value = false;
-                        falaAtual = null;
-                    };
-                    falaAtual.onerror = () => {
-                        leituraEmAndamento.value = false;
-                        falaAtual = null;
-                    };
+                    falaAtual.voice = vozes.find(v => v.lang.toLowerCase() === 'pt-br' && /google/i.test(v.name)) || vozPortugues;
+                    falaAtual.onend = () => { leituraEmAndamento.value = false; falaAtual = null; };
+                    falaAtual.onerror = () => { leituraEmAndamento.value = false; falaAtual = null; };
                     leituraEmAndamento.value = true;
                     window.speechSynthesis.cancel();
                     window.speechSynthesis.speak(falaAtual);
                 };
+
                 const porcentagemAcertos = computed(() =>
                     questoes.value.length ? Math.round((pontuacao.value / questoes.value.length) * 100) : 0
                 );
@@ -878,9 +834,7 @@
                     const respostaRapida = obterTempoVisivelQuestaoMs() < obterTempoMinimoRespostaMs();
                     if (respostaRapida) {
                         respostasRapidasSeguidas++;
-                        if (respostasRapidasSeguidas >= 2) {
-                            modoTartarugaRestante.value = 3;
-                        }
+                        if (respostasRapidasSeguidas >= 2) modoTartarugaRestante.value = 3;
                     } else {
                         respostasRapidasSeguidas = 0;
                     }
@@ -889,11 +843,8 @@
                     respostaRapidaAtual.value = respostaRapida && acertou;
                     if (acertou) {
                         pontuacao.value++;
-                        if (respostaRapida) {
-                            respostasRapidas.value++;
-                        } else {
-                            pontosComMoedas.value++;
-                        }
+                        if (respostaRapida) respostasRapidas.value++;
+                        else pontosComMoedas.value++;
                     }
 
                     resumoRespostas.value.push({
@@ -917,8 +868,8 @@
                     if (idx === indiceAtual.value) return 'bg-indigo-600 text-white border-indigo-600 shadow-sm';
                     const res = resumoRespostas.value[idx];
                     if (res) {
-                        return res.acertou 
-                            ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700' 
+                        return res.acertou
+                            ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
                             : 'bg-rose-100 dark:bg-rose-900/50 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-700';
                     }
                     return 'bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700';
@@ -934,8 +885,10 @@
                         iniciarRelogioQuestao();
                     } else {
                         finalizado.value = true;
-                        registrarPontos();
-                        registrarResultadoRanking();
+                        if (!modoConvidado.value) {
+                            registrarPontos();
+                            registrarResultadoRanking();
+                        }
                     }
                 };
 
@@ -949,70 +902,27 @@
                 };
 
                 return {
-                    questoes,
-                    bancoQuestoes,
-                    carregando,
-                    erro,
-                    indiceAtual,
-                    questaoAtual,
-                    alternativasAtuais,
-                    respostaSelecionada,
-                    respondido,
-                    pontuacao,
-                    respostasRapidas,
-                    respostaRapidaAtual,
-                    modoTartarugaRestante,
-                    modoTartarugaBloqueado,
-                    pontosQuiz,
-                    finalizado,
-                    usuarios,
-                    usuarioSelecionado,
-                    senha,
-                    autenticado,
-                    carregandoUsuarios,
-                    validandoSenha,
-                    erroLogin,
-                    erroCarregamentoUsuarios,
-                    salvandoPontuacao,
-                    erroPontuacao,
-                    saldoMoedas,
-                    ranking,
-                    salvandoRanking,
-                    erroRanking,
-                    resultadoNoRanking,
-                    resultadoAtualizouRanking,
+                    questoes, bancoQuestoes, carregando, erro, indiceAtual, questaoAtual, alternativasAtuais,
+                    respostaSelecionada, respondido, pontuacao, respostasRapidas, respostaRapidaAtual,
+                    modoTartarugaRestante, modoTartarugaBloqueado, pontosQuiz, finalizado,
+                    usuarios, usuarioSelecionado, senha, autenticado, modoConvidado,
+                    carregandoUsuarios, validandoSenha, erroLogin, erroCarregamentoUsuarios,
+                    salvandoPontuacao, erroPontuacao, saldoMoedas,
+                    ranking, salvandoRanking, erroRanking, resultadoNoRanking, resultadoAtualizouRanking,
                     posicaoRanking: computed(() => {
                         const indice = ranking.value.findIndex(item => item.usuarioId === Number(usuarioSelecionado.value));
                         return indice === -1 ? null : indice + 1;
                     }),
-                    porcentagemAcertos,
-                    resumoRespostas,
-                    statusDesempenho,
-                    modoEscuro,
-                    mapaAberto,
-                    leituraEmAndamento,
-                    erroLeitura,
-                    opcoesQuantidade,
-                    opcoesQuantidadeRenderizadas,
-                    quantidadeSelecionada,
-                    explicacaoAtual,
-                    alternarModoEscuro,
-                    selecionarResposta,
-                    lerQuestao,
-                    obterClasseBotao,
-                    obterClasseGrid,
-                    proximaQuestao,
-                    reiniciar,
-                    iniciarSimulado,
-                    buscarQuestoes,
-                    buscarUsuarios,
-                    entrar,
-                    registrarResultadoRanking
+                    porcentagemAcertos, resumoRespostas, statusDesempenho,
+                    modoEscuro, mapaAberto, leituraEmAndamento, erroLeitura,
+                    opcoesQuantidade, opcoesQuantidadeRenderizadas, quantidadeSelecionada, explicacaoAtual,
+                    alternarModoEscuro, selecionarResposta, lerQuestao, obterClasseBotao, obterClasseGrid,
+                    proximaQuestao, reiniciar, iniciarSimulado, buscarQuestoes, buscarUsuarios,
+                    entrar, entrarComoConvidado, sairDoConvidado, registrarResultadoRanking
                 };
             }
         }).mount('#app');
     </script>
 
 </body>
-
 </html>
