@@ -368,12 +368,13 @@
     <script>
         const { createApp, ref, computed, onMounted, onUnmounted } = Vue;
 
-        const SUPABASE_URL = 'https://tbbhodmwuezhvhyvgovt.supabase.co';
-        const SUPABASE_KEY = 'sb_publishable_GQn4-IUOsS7AlJ6ExmevGw_CA6KmKRb';
+        const SUPABASE_URL = 'https://eempgprspimlhzlofvjx.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_H8eepB7xyJndr_TdsvuiVw_pJbsPC5k';
         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-        const API_CARTEIRA_URL = 'https://onlinestorage.you.tec.br/api/getkey/senai/coinsnew';
-        const API_GRAVAR_URL = 'https://onlinestorage.you.tec.br/api/';
-        const API_RANKING_URL = 'https://onlinestorage.you.tec.br/api/getkey/senai/rankingquiz';
+
+        const SUPABASE_QUESTOES_URL = 'https://tbbhodmwuezhvhyvgovt.supabase.co';
+        const SUPABASE_QUESTOES_KEY = 'sb_publishable_GQn4-IUOsS7AlJ6ExmevGw_CA6KmKRb';
+        const supabaseQuestoes = supabase.createClient(SUPABASE_QUESTOES_URL, SUPABASE_QUESTOES_KEY);
         const TEMPO_MINIMO_RESPOSTA_MS = 1200;
         const TEMPO_POR_CARACTERE_MS = 8;
         const TEMPO_MAXIMO_RESPOSTA_MS = 5000;
@@ -508,7 +509,7 @@
                     carregando.value = true;
                     erro.value = null;
                     try {
-                        const { data, error } = await supabaseClient.from('questoes').select('*');
+                        const { data, error } = await supabaseQuestoes.from('questoes').select('*');
                         if (error) throw error;
                         if (!data || data.length === 0) {
                             bancoQuestoes.value = [];
@@ -532,15 +533,15 @@
                     erroLogin.value = '';
                     erroCarregamentoUsuarios.value = false;
                     try {
-                        const response = await fetch(API_CARTEIRA_URL);
-                        if (!response.ok) throw new Error(`A API respondeu com status ${response.status}.`);
-                        const resultado = await response.json();
-                        const listaUsuarios = resultado?.value?.usuarios;
-                        if (!Array.isArray(listaUsuarios)) throw new Error('A resposta da API não contém a lista de usuários esperada.');
-                        usuarios.value = listaUsuarios
+                        const { data, error } = await supabaseClient
+                            .from('aluno')
+                            .select('id, nome, senha, coins');
+                        if (error) throw error;
+                        if (!Array.isArray(data) || data.length === 0) throw new Error('Não há usuários cadastrados.');
+                        usuarios.value = data
                             .filter(u => Number.isInteger(Number(u.id)) && typeof u.nome === 'string' && typeof u.senha === 'string' && Number.isFinite(Number(u.coins)))
-                            .map(u => ({ ...u, id: Number(u.id) }));
-                        if (usuarios.value.length === 0) throw new Error('A API não retornou usuários válidos.');
+                            .map(u => ({ ...u, id: Number(u.id), coins: Number(u.coins) }));
+                        if (usuarios.value.length === 0) throw new Error('Nenhum usuário válido encontrado.');
                     } catch (err) {
                         usuarios.value = [];
                         erroCarregamentoUsuarios.value = true;
@@ -638,21 +639,19 @@
                     salvandoPontuacao.value = true;
                     erroPontuacao.value = '';
                     try {
-                        const respostaAtual = await fetch(API_CARTEIRA_URL);
-                        if (!respostaAtual.ok) throw new Error(`A API respondeu com status ${respostaAtual.status} ao consultar o saldo.`);
-                        const dadosAtuais = await respostaAtual.json();
-                        const listaUsuarios = dadosAtuais?.value?.usuarios;
-                        if (!Array.isArray(listaUsuarios)) throw new Error('A API não retornou a lista de usuários esperada para atualizar o saldo.');
-                        const usuario = listaUsuarios.find(item => Number(item.id) === usuarioId);
-                        if (!usuario) throw new Error('O usuário não foi encontrado na carteira da API.');
-                        usuario.coins = Number(usuario.coins) + moedasGanhar;
-                        const respostaGravacao = await fetch(API_GRAVAR_URL, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ bucket: 'senai', key: 'coinsnew', value: { usuarios: listaUsuarios } })
-                        });
-                        if (!respostaGravacao.ok) throw new Error(`A API respondeu com status ${respostaGravacao.status} ao gravar o saldo.`);
-                        saldoMoedas.value = usuario.coins;
+                        const { data, error } = await supabaseClient
+                            .from('aluno')
+                            .select('coins')
+                            .eq('id', usuarioId)
+                            .single();
+                        if (error) throw error;
+                        const novoSaldo = Number(data.coins) + moedasGanhar;
+                        const { error: updateError } = await supabaseClient
+                            .from('aluno')
+                            .update({ coins: novoSaldo })
+                            .eq('id', usuarioId);
+                        if (updateError) throw updateError;
+                        saldoMoedas.value = novoSaldo;
                     } catch (err) {
                         erroPontuacao.value = err.message;
                     } finally {
@@ -677,60 +676,63 @@
                     resultadoNoRanking.value = false;
 
                     try {
-                        const respostaRanking = await fetch(API_RANKING_URL);
-                        let resultados = [];
-                        if (respostaRanking.ok) {
-                            const dadosRanking = await respostaRanking.json();
-                            const registros = dadosRanking?.value?.resultados;
-                            if (!Array.isArray(registros)) throw new Error('A API não retornou a lista de resultados esperada.');
-                            resultados = registros.map(item => {
-                                if (
-                                    !item
-                                    || !Number.isInteger(Number(item.usuarioId))
-                                    || typeof item.nome !== 'string'
-                                    || !Number.isInteger(Number(item.acertos))
-                                    || Number(item.acertos) < 0
-                                    || !Number.isInteger(Number(item.total))
-                                    || Number(item.total) <= 0
-                                    || Number(item.acertos) > Number(item.total)
-                                    || Number.isNaN(Date.parse(item.data))
-                                ) {
-                                    throw new Error('O ranking contém um resultado inválido; os dados não foram alterados.');
-                                }
-                                return {
-                                    usuarioId: Number(item.usuarioId),
-                                    nome: item.nome,
-                                    acertos: Number(item.acertos),
-                                    total: Number(item.total),
-                                    percentual: Math.round((Number(item.acertos) / Number(item.total)) * 100),
-                                    data: item.data
-                                };
-                            });
-                        } else if (respostaRanking.status !== 404) {
-                            throw new Error(`A API respondeu com status ${respostaRanking.status} ao consultar o ranking.`);
-                        }
+                        const nome = usuario.nome.trim();
+                        const resultadoNovo = { usuario_id: usuarioId, nome, acertos, total, percentual, data: new Date().toISOString() };
 
-                        const resultadoAnterior = resultados.find(item => item.usuarioId === usuarioId);
-                        const resultadoNovo = { usuarioId, nome: usuario.nome.trim(), acertos, total, percentual, data: new Date().toISOString() };
-                        const superaAnterior = !resultadoAnterior
-                            || resultadoNovo.acertos * resultadoAnterior.total > resultadoAnterior.acertos * resultadoNovo.total
-                            || (
-                                resultadoNovo.acertos * resultadoAnterior.total === resultadoAnterior.acertos * resultadoNovo.total
-                                && resultadoNovo.acertos > resultadoAnterior.acertos
-                            );
+                        const { data: anteriorData, error: anteriorError } = await supabaseClient
+                            .from('ranking_quiz')
+                            .select('*')
+                            .eq('usuario_id', usuarioId)
+                            .order('percentual', { ascending: false })
+                            .limit(1);
+                        if (anteriorError) throw anteriorError;
+
+                        const resultadoAnterior = anteriorData?.[0] || null;
+                        let superaAnterior = false;
+
+                        if (!resultadoAnterior) {
+                            superaAnterior = true;
+                        } else {
+                            const anteriorAcertos = Number(resultadoAnterior.acertos);
+                            const anteriorTotal = Number(resultadoAnterior.total);
+                            superaAnterior =
+                                acertos * anteriorTotal > anteriorAcertos * total
+                                || (
+                                    acertos * anteriorTotal === anteriorAcertos * total
+                                    && acertos > anteriorAcertos
+                                );
+                        }
 
                         if (superaAnterior) {
-                            resultados = resultados.filter(item => item.usuarioId !== usuarioId);
-                            resultados.push(resultadoNovo);
-                            const respostaGravacao = await fetch(API_GRAVAR_URL, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ bucket: 'senai', key: 'rankingquiz', value: { resultados } })
-                            });
-                            if (!respostaGravacao.ok) throw new Error(`A API respondeu com status ${respostaGravacao.status} ao gravar o ranking.`);
+                            if (resultadoAnterior) {
+                                const { error: deleteError } = await supabaseClient
+                                    .from('ranking_quiz')
+                                    .delete()
+                                    .eq('id', resultadoAnterior.id);
+                                if (deleteError) throw deleteError;
+                            }
+
+                            const { error: insertError } = await supabaseClient
+                                .from('ranking_quiz')
+                                .insert(resultadoNovo);
+                            if (insertError) throw insertError;
                         }
 
-                        ranking.value = ordenarRanking(resultados);
+                        const { data: rankingData, error: rankingError } = await supabaseClient
+                            .from('ranking_quiz')
+                            .select('*')
+                            .order('percentual', { ascending: false });
+                        if (rankingError) throw rankingError;
+
+                        ranking.value = (rankingData || []).map(item => ({
+                            usuarioId: Number(item.usuario_id),
+                            nome: item.nome,
+                            acertos: Number(item.acertos),
+                            total: Number(item.total),
+                            percentual: Math.round((Number(item.acertos) / Number(item.total)) * 100),
+                            data: item.data
+                        }));
+
                         resultadoNoRanking.value = ranking.value.some(item => item.usuarioId === usuarioId);
                         resultadoAtualizouRanking.value = superaAnterior;
                     } catch (err) {
